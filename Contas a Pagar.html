@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ERP Financeiro - V13 (Relatórios Avançados e Agrupados)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/localforage/1.10.0/localforage.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';</script>
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 4px; }
+        .dropzone { border: 2px dashed #a5b4fc; background: #fefefe; transition: all 0.3s; }
+        .dropzone:hover { border-color: #4f46e5; background: #eef2ff; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 flex h-screen w-full overflow-hidden">
+
+    <aside class="w-64 bg-slate-900 text-white flex flex-col hidden md:flex z-20 shrink-0">
+        <div class="p-6 border-b border-slate-800">
+            <h1 class="text-2xl font-bold tracking-wider text-indigo-400"><i class="fa-solid fa-chart-pie mr-2"></i>FinDash</h1>
+        </div>
+        <nav class="flex-1 p-4 space-y-2">
+            <button onclick="mudarAba('lancamentos')" id="btn-aba-lancamentos" class="w-full flex items-center p-3 bg-indigo-600 rounded-lg text-white font-medium transition text-left">
+                <i class="fa-solid fa-house w-6 text-center"></i> Lançamentos Principais
+            </button>
+            <button onclick="mudarAba('pdf')" id="btn-aba-pdf" class="w-full flex items-center p-3 text-slate-300 hover:bg-slate-800 hover:text-white rounded-lg transition text-left relative">
+                <i class="fa-solid fa-file-pdf w-6 text-center"></i> Caixa de PDFs (Inbox)
+                <span id="badge-pdf" class="absolute right-3 bg-red-500 text-white text-xs font-bold px-2 py-0.5 rounded-full hidden">0</span>
+            </button>
+            <div class="pt-8 px-2 text-xs text-slate-400 text-center font-medium">
+                <i class="fa-solid fa-database text-green-400 mr-1"></i> ✅ Banco de Dados Ativo
+            </div>
+        </nav>
+    </aside>
+
+    <main class="flex-1 flex flex-col h-screen overflow-y-auto relative transition-all duration-300">
+        
+        <div class="md:hidden bg-slate-900 text-white p-4 flex justify-between items-center shrink-0">
+            <h1 class="font-bold text-lg"><i class="fa-solid fa-chart-pie text-indigo-400 mr-2"></i>FinDash</h1>
+            <div class="flex space-x-4">
+                <button onclick="mudarAba('lancamentos')" class="text-indigo-300 hover:text-white"><i class="fa-solid fa-house"></i></button>
+                <button onclick="mudarAba('pdf')" class="text-indigo-300 hover:text-white relative"><i class="fa-solid fa-file-pdf"></i></button>
+            </div>
+        </div>
+
+        <div id="aba-lancamentos" class="block p-4 md:p-8 space-y-6 flex-1">
+            
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+                <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100"><div><p class="text-[10px] md:text-xs font-medium text-gray-500">Total Lançado</p><h3 class="text-lg md:text-xl font-bold text-gray-800" id="total-geral">R$ 0,00</h3></div></div>
+                <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100"><div><p class="text-[10px] md:text-xs font-medium text-gray-500">A Pagar</p><h3 class="text-lg md:text-xl font-bold text-red-600" id="total-pendente">R$ 0,00</h3></div></div>
+                <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100"><div><p class="text-[10px] md:text-xs font-medium text-gray-500">Total Pago</p><h3 class="text-lg md:text-xl font-bold text-green-600" id="total-pago">R$ 0,00</h3></div></div>
+                <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100"><div><p class="text-[10px] md:text-xs font-medium text-gray-500">Impostos Pendentes</p><h3 class="text-lg md:text-xl font-bold text-orange-500" id="total-impostos">R$ 0,00</h3></div></div>
+            </div>
+
+            <div class="bg-white rounded-2xl shadow-sm border border-indigo-100 p-4 md:p-6" id="card-formulario">
+                <div class="flex justify-between items-center mb-4 border-b pb-2">
+                    <h3 class="text-md md:text-lg font-semibold text-indigo-800"><i class="fa-solid fa-file-invoice text-indigo-500 mr-2"></i>Dados do Título e Parcelamento</h3>
+                    <button type="button" onclick="limparFormulario()" class="text-xs md:text-sm text-gray-500 hover:text-indigo-600"><i class="fa-solid fa-broom"></i> Limpar Tela</button>
+                </div>
+                
+                <form id="form-lancamento" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3 md:gap-4">
+                    <input type="hidden" id="lancamento-id">
+                    <input type="hidden" id="pdf-base64"> 
+                    
+                    <div class="col-span-1 md:col-span-2 lg:col-span-2">
+                        <label class="block text-xs md:text-sm font-medium text-gray-700 mb-1">Nossa Empresa (Pagadora)</label>
+                        <select id="empresa" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-indigo-50 font-semibold text-indigo-800 text-sm md:text-base">
+                            <option value="">-- Selecione --</option>
+                            <option value="GAMAX">GAMAX</option>
+                            <option value="GMAX">GMAX</option>
+                            <option value="LIFLEX COMÉRCIO">LIFLEX COMÉRCIO</option>
+                            <option value="LIFLEX DISTRIBUIDORA">LIFLEX DISTRIBUIDORA</option>
+                        </select>
+                    </div>
+
+                    <div class="col-span-1">
+                        <label class="block text-xs md:text-sm font-medium text-gray-700 mb-1">Emissão NF</label>
+                        <input type="date" id="dataEmissao" required class="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm md:text-base focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    
+                    <div class="col-span-1">
+                        <label class="block text-xs md:text-sm font-medium text-gray-700 mb-1">Categoria</label>
+                        <select id="categoria" required class="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none bg-white text-sm md:text-base">
+                            <option value="Despesa Pessoal">Despesa Geral</option>
+                            <option value="Imposto">Imposto (DARE, DARF)</option>
+                            <option value="Fixo">Custo Fixo</option>
+                            <option value="IPVA/Veículo">IPVA / Veículo</option>
+                        </select>
+                    </div>
+
+                    <div class="col-span-1">
+                        <label class="block text-xs md:text-sm font-medium text-gray-700 mb-1">Banco (Conta)</label>
+                        <select id="banco" required class="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none bg-white text-sm md:text-base">
+                            <option value="Bradesco">Bradesco</option>
+                            <option value="Itaú">Itaú</option>
+                            <option value="Santander">Santander</option>
+                            <option value="Caixa">Caixa</option>
+                            <option value="Banco do Brasil">Banco do Brasil</option>
+                            <option value="Nubank">Nubank</option>
+                            <option value="PIX / Dinheiro">PIX / Outros</option>
+                        </select>
+                    </div>
+
+                    <div class="col-span-1">
+                        <label class="block text-xs md:text-sm font-medium text-gray-700 mb-1">Status</label>
+                        <select id="status" class="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none bg-white text-sm md:text-base">
+                            <option value="Pendente">A Pagar (Pendente)</option>
+                            <option value="Pago">Pago</option>
+                        </select>
+                    </div>
+
+                    <div class="col-span-1 md:col-span-2 lg:col-span-2">
+                        <label class="block text-xs md:text-sm font-medium text-gray-700 mb-1">Fornecedor / CNPJ</label>
+                        <input type="text" id="fornecedor" required class="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm md:text-base focus:ring-2 focus:ring-indigo-500">
+                    </div>
+
+                    <div class="col-span-1 md:col-span-2 lg:col-span-2">
+                        <label class="block text-xs md:text-sm font-medium text-gray-700 mb-1">Nº NF / Descrição</label>
+                        <input type="text" id="descricao" required class="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm md:text-base focus:ring-2 focus:ring-indigo-500">
+                    </div>
+
+                    <div class="col-span-1">
+                        <label class="block text-xs md:text-sm font-bold text-gray-700 mb-1">Valor Total (R$)</label>
+                        <input type="number" step="0.01" id="valor" oninput="renderParcelas()" required class="w-full px-3 py-2 border border-indigo-400 rounded-lg outline-none font-bold text-indigo-700 text-sm md:text-base focus:ring-2 focus:ring-indigo-500">
+                    </div>
+
+                    <div class="col-span-1">
+                        <label class="block text-xs md:text-sm font-bold text-indigo-700 mb-1"><i class="fa-solid fa-layer-group"></i> Qtd. Parcelas</label>
+                        <select id="qtd-parcelas" onchange="renderParcelas()" class="w-full px-3 py-2 border-2 border-indigo-300 rounded-lg bg-indigo-50 outline-none text-sm md:text-base font-bold text-indigo-800">
+                            <option value="1">1x (À Vista/Único)</option>
+                            <option value="2">2x Boletos</option>
+                            <option value="3">3x Boletos</option>
+                            <option value="4">4x Boletos</option>
+                            <option value="5">5x Boletos</option>
+                            <option value="6">6x Boletos</option>
+                            <option value="7">7x Boletos</option>
+                            <option value="8">8x Boletos</option>
+                            <option value="9">9x Boletos</option>
+                            <option value="10">10x Boletos</option>
+                            <option value="11">11x Boletos</option>
+                            <option value="12">12x Boletos</option>
+                        </select>
+                    </div>
+
+                    <div class="col-span-1 md:col-span-2 lg:col-span-6" id="area-parcelas"></div>
+
+                    <div class="col-span-1 md:col-span-2 lg:col-span-6">
+                        <label class="block text-xs md:text-sm font-medium text-gray-700 mb-1">Código de Barras LIDO / Chave NFe</label>
+                        <input type="text" id="documento" class="w-full px-3 py-2 border border-gray-200 bg-gray-50 rounded-lg focus:outline-none font-mono text-xs text-gray-500">
+                    </div>
+
+                    <div class="col-span-1 md:col-span-2 lg:col-span-6 flex items-end justify-end mt-2">
+                        <button type="submit" class="w-full md:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-8 rounded-lg shadow-md transition text-sm md:text-base">
+                            <i class="fa-solid fa-save mr-2"></i> Salvar Lançamento
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <div class="p-4 border-b border-gray-100 flex flex-col md:flex-row justify-between items-center gap-3">
+                    <h3 class="font-semibold text-gray-800">Títulos Lançados</h3>
+                    
+                    <div class="flex gap-2 w-full md:w-auto items-center">
+                        <button type="button" onclick="excluirEmMassa()" class="bg-red-100 hover:bg-red-200 text-red-700 font-bold py-2 px-3 rounded-md transition text-xs flex items-center" title="Excluir itens selecionados">
+                            <i class="fa-solid fa-trash-can mr-1"></i> Excluir Seleção
+                        </button>
+                        <input type="text" id="input-busca" placeholder="Buscar título..." class="w-full md:w-48 px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none">
+                        <button type="button" onclick="exportarExcel()" class="bg-green-600 hover:bg-green-700 text-white py-2 px-3 rounded-md transition" title="Baixar Excel"><i class="fa-solid fa-file-excel"></i></button>
+                        <button type="button" onclick="exportarPDF()" class="bg-red-500 hover:bg-red-600 text-white py-2 px-3 rounded-md transition" title="Baixar PDF Separado por Empresa"><i class="fa-solid fa-file-pdf"></i></button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse min-w-[850px]">
+                        <thead>
+                            <tr class="bg-gray-50 text-gray-500 text-[10px] md:text-xs uppercase border-b border-gray-200">
+                                <th class="p-3 w-8 text-center"><input type="checkbox" id="chk-all" onclick="marcarTodos(this)" class="w-4 h-4 text-indigo-600 border-gray-300 rounded cursor-pointer"></th>
+                                <th class="p-3 font-medium">Vencimento</th>
+                                <th class="p-3 font-medium">Empresa</th>
+                                <th class="p-3 font-medium">Fornecedor</th>
+                                <th class="p-3 font-medium">Nº NF / Desc. (Parcela)</th>
+                                <th class="p-3 font-medium">Banco</th>
+                                <th class="p-3 font-medium text-right">Valor</th>
+                                <th class="p-3 font-medium text-center">Status / Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-corpo" class="text-xs md:text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div id="aba-pdf" class="hidden p-4 md:p-8 space-y-6 flex-1 bg-slate-50">
+            <div>
+                <h2 class="text-2xl font-bold text-gray-800"><i class="fa-solid fa-file-pdf text-red-500 mr-2"></i>Inbox de PDFs</h2>
+            </div>
+            <div class="dropzone rounded-2xl p-6 md:p-8 text-center flex flex-col items-center justify-center cursor-pointer relative" id="drop-area">
+                <i class="fa-solid fa-cloud-arrow-up text-4xl text-red-400 mb-3"></i>
+                <h3 class="text-lg font-bold text-gray-700">Arraste seus PDFs aqui ou Clique</h3>
+                <input type="file" id="input-pdf-files" multiple accept=".pdf" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" onchange="lerArquivosPDF(event)">
+            </div>
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <div class="p-4 border-b border-gray-100 bg-slate-100 flex justify-between items-center">
+                    <h3 class="text-sm font-semibold text-gray-800">Fila (<span id="contador-pdf">0</span>)</h3>
+                    <button onclick="limparFilaPDFs()" class="text-red-500 hover:text-red-700 text-xs font-medium bg-red-50 px-3 py-1 rounded"><i class="fa-solid fa-trash mr-1"></i>Limpar Fila Completa</button>
+                </div>
+                <div class="overflow-x-auto max-h-[500px]">
+                    <table class="w-full text-left border-collapse min-w-[600px]">
+                        <thead class="sticky top-0 bg-gray-50 shadow-sm z-10">
+                            <tr class="text-gray-500 text-xs uppercase border-b border-gray-200">
+                                <th class="p-3 font-medium">Arquivo PDF</th>
+                                <th class="p-3 font-medium">CNPJ Extraído</th>
+                                <th class="p-3 font-medium text-center">Ações de Lançamento</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-pdf-corpo" class="text-sm">
+                            <tr><td colspan="3" class="p-8 text-center text-gray-400">Nenhum PDF importado.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <aside id="painel-pdf-lateral" class="hidden fixed inset-0 z-[100] md:relative md:inset-auto md:w-[45%] lg:w-[40%] border-l-4 border-indigo-500 bg-gray-200 flex-col shadow-2xl shrink-0 transition-all">
+        <div class="p-3 bg-slate-800 text-white flex justify-between items-center shadow-md">
+            <h3 class="font-bold text-sm tracking-wider uppercase"><i class="fa-solid fa-file-pdf text-red-400 mr-2"></i> Nota Fiscal Original</h3>
+            <button onclick="fecharPDFLateral()" class="text-white hover:text-red-400 bg-slate-700 rounded px-3 py-1 text-xs font-bold transition"><i class="fa-solid fa-xmark mr-1"></i> Fechar NF</button>
+        </div>
+        <div class="md:hidden bg-yellow-100 text-yellow-800 text-xs text-center p-2 font-bold">
+            Verifique as datas aqui, feche no botão acima e lance no formulário!
+        </div>
+        <div class="flex-1 bg-slate-100 p-2 overflow-hidden">
+            <iframe id="iframe-pdf-lateral" class="w-full h-full rounded border border-gray-300 bg-white" src=""></iframe>
+        </div>
+    </aside>
+
+    <script>
+        // ==========================================
+        // BANCO DE DADOS
+        // ==========================================
+        let lancamentos = [];
+        let filaPDFs = [];
+
+        window.onload = function() {
+            const dadosSalvos = localStorage.getItem('findash_lancamentos');
+            if (dadosSalvos) lancamentos = JSON.parse(dadosSalvos);
+            const filaSalva = localStorage.getItem('findash_filapdf');
+            if (filaSalva) filaPDFs = JSON.parse(filaSalva);
+            
+            renderParcelas(); 
+            renderizarTabela(); 
+            renderizarFilaPDF();
+        };
+
+        function salvarBanco() {
+            localStorage.setItem('findash_lancamentos', JSON.stringify(lancamentos));
+            localStorage.setItem('findash_filapdf', JSON.stringify(filaPDFs));
+            renderizarTabela();
+        }
+
+        function mudarAba(aba) {
+            document.getElementById('aba-lancamentos').classList.add('hidden');
+            document.getElementById('aba-pdf').classList.add('hidden');
+            if(document.getElementById('btn-aba-lancamentos')) {
+                document.getElementById('btn-aba-lancamentos').className = "w-full flex items-center p-3 text-slate-300 hover:bg-slate-800 hover:text-white rounded-lg transition text-left";
+                document.getElementById('btn-aba-pdf').className = "w-full flex items-center p-3 text-slate-300 hover:bg-slate-800 hover:text-white rounded-lg transition text-left relative";
+            }
+            if(aba === 'lancamentos') {
+                document.getElementById('aba-lancamentos').classList.remove('hidden');
+                if(document.getElementById('btn-aba-lancamentos')) document.getElementById('btn-aba-lancamentos').className = "w-full flex items-center p-3 bg-indigo-600 rounded-lg text-white font-medium transition text-left";
+            } else {
+                document.getElementById('aba-pdf').classList.remove('hidden');
+                if(document.getElementById('btn-aba-pdf')) document.getElementById('btn-aba-pdf').className = "w-full flex items-center p-3 bg-indigo-600 rounded-lg text-white font-medium transition text-left relative";
+            }
+        }
+
+        // ==========================================
+        // GERADOR DE PARCELAS DINÂMICAS
+        // ==========================================
+        function renderParcelas(dadosExistentes = null) {
+            let qtd = 1;
+            let total = parseFloat(document.getElementById('valor').value) || 0;
+            
+            if(dadosExistentes) {
+                qtd = dadosExistentes.length;
+                document.getElementById('qtd-parcelas').value = qtd;
+            } else {
+                qtd = parseInt(document.getElementById('qtd-parcelas').value) || 1;
+            }
+
+            const area = document.getElementById('area-parcelas');
+            let primeiraData = document.getElementById('vencimento_1') ? document.getElementById('vencimento_1').value : '';
+
+            area.innerHTML = '';
+            
+            if (qtd === 1) {
+                let valData = dadosExistentes ? dadosExistentes[0].dataVencimento : primeiraData;
+                area.innerHTML = `
+                    <div class="grid grid-cols-1 md:grid-cols-3">
+                        <div>
+                            <label class="block text-xs md:text-sm font-bold text-gray-700 mb-1">Data de Vencimento</label>
+                            <input type="date" id="vencimento_1" value="${valData}" required class="w-full px-3 py-2 border border-red-300 rounded-lg bg-red-50 outline-none font-bold text-red-700 text-sm md:text-base focus:ring-2 focus:ring-red-500">
+                        </div>
+                    </div>
+                `;
+            } else {
+                let html = `
+                    <div class="bg-indigo-50/50 p-4 rounded-xl border border-indigo-200 col-span-full">
+                        <h4 class="text-sm md:text-base font-bold text-indigo-800 mb-3"><i class="fa-solid fa-list-ol mr-2"></i>Datas e Valores das Parcelas (Ajuste se houver diferença de centavos)</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                `;
+                let valParcela = (total / qtd).toFixed(2);
+                let valTotalCalculado = (valParcela * qtd).toFixed(2);
+                let diferenca = (total - valTotalCalculado).toFixed(2); 
+
+                for (let i = 1; i <= qtd; i++) {
+                    let currentVal = parseFloat(valParcela);
+                    if (i === qtd) currentVal += parseFloat(diferenca); 
+                    let autoDate = '';
+
+                    if(dadosExistentes && dadosExistentes[i-1]) {
+                        autoDate = dadosExistentes[i-1].dataVencimento;
+                        currentVal = dadosExistentes[i-1].valor;
+                    } else if(primeiraData) {
+                        let d = new Date(primeiraData + "T00:00:00");
+                        d.setMonth(d.getMonth() + (i - 1));
+                        autoDate = d.toISOString().split('T')[0];
+                    }
+
+                    html += `
+                        <div class="flex flex-col bg-white p-2 rounded-lg border border-gray-300 shadow-sm">
+                            <span class="text-xs font-bold text-indigo-600 mb-1">Parcela ${i} de ${qtd}</span>
+                            <input type="date" id="vencimento_${i}" value="${autoDate}" required title="Vencimento da Parcela ${i}" class="w-full px-2 py-1.5 border border-red-200 bg-red-50 text-red-700 font-bold rounded text-xs outline-none focus:ring-1 focus:ring-indigo-500 mb-1">
+                            <div class="flex items-center text-xs">
+                                <span class="text-gray-500 mr-1">R$</span>
+                                <input type="number" id="valor_${i}" step="0.01" value="${currentVal.toFixed(2)}" required title="Valor da Parcela ${i}" class="w-full px-2 py-1 border border-gray-200 rounded text-xs font-bold text-gray-800 outline-none focus:ring-1 focus:ring-indigo-500">
+                            </div>
+                        </div>
+                    `;
+                }
+                html += `</div></div>`;
+                area.innerHTML = html;
+            }
+        }
+
+        // ==========================================
+        // LÓGICA DE PDF
+        // ==========================================
+        function calcularVencimentoBoleto(fator) {
+            if (!fator || fator < 1000) return "";
+            let dataBase = new Date(1997, 9, 7);
+            if(fator >= 1000 && new Date().getFullYear() >= 2025) {
+                let dataNovaBase = new Date(2025, 1, 22);
+                dataNovaBase.setDate(dataNovaBase.getDate() + (fator - 1000));
+                return dataNovaBase.toISOString().split('T')[0];
+            } else {
+                dataBase.setDate(dataBase.getDate() + fator);
+                return dataBase.toISOString().split('T')[0];
+            }
+        }
+
+        async function lerArquivosPDF(event) {
+            const files = event.target.files;
+            if(files.length === 0) return;
+            document.getElementById('tabela-pdf-corpo').innerHTML = `<tr><td colspan="3" class="p-8 text-center text-indigo-500 font-bold"><i class="fa-solid fa-spinner fa-spin mr-2"></i> Lendo Notas...</td></tr>`;
+
+            for (let i = 0; i < files.length; i++) {
+                let file = files[i];
+                if (file.type === "application/pdf") {
+                    const base64 = await toBase64(file);
+                    const textoExtraido = await extrairTextoDoPDF(file);
+                    const textoLimpo = textoExtraido.replace(/[\s\.\-\/]/g, ''); 
+                    
+                    const matchCNPJ = textoExtraido.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}\-\d{2}/);
+                    const matchLinhaBoleto = textoLimpo.match(/\d{47,48}/);
+                    const matchChaveNfe = textoLimpo.match(/\d{44}/);
+
+                    let cnpjStr = matchCNPJ ? matchCNPJ[0] : 'Não encontrado';
+                    let chaveStr = matchLinhaBoleto ? matchLinhaBoleto[0] : (matchChaveNfe ? matchChaveNfe[0] : '');
+
+                    let emissaoStr = ''; let vencimentoStr = ''; let valorExt = '';
+
+                    const regexDatas = /\d{2}\s*\/\s*\d{2}\s*\/\s*\d{4}/g;
+                    let datasAchadas = textoExtraido.match(regexDatas);
+                    
+                    if (datasAchadas && datasAchadas.length > 0) {
+                        let dataLimpa = datasAchadas[0].replace(/\s/g, '');
+                        let [d, m, a] = dataLimpa.split('/');
+                        emissaoStr = `${a}-${m}-${d}`;
+                    }
+
+                    if (chaveStr.length === 47) {
+                        let fator = parseInt(chaveStr.substring(33, 37));
+                        vencimentoStr = calcularVencimentoBoleto(fator);
+                        let val = parseInt(chaveStr.substring(37, 47)) / 100;
+                        if(val > 0) valorExt = val.toFixed(2);
+                    } else if (chaveStr.length === 48 && chaveStr.startsWith('8')) {
+                        let barcode = chaveStr.substring(0,11) + chaveStr.substring(12,23) + chaveStr.substring(24,35) + chaveStr.substring(36,47);
+                        let val = parseInt(barcode.substring(4, 15)) / 100;
+                        if(val > 0) valorExt = val.toFixed(2);
+                    }
+
+                    if (!vencimentoStr && emissaoStr) { vencimentoStr = emissaoStr; }
+
+                    let idArquivo = Date.now() + Math.floor(Math.random() * 1000);
+                    await localforage.setItem('pdf_file_' + idArquivo, base64);
+
+                    filaPDFs.push({
+                        id: idArquivo,
+                        nome: file.name,
+                        cnpj: cnpjStr,
+                        chave: chaveStr,
+                        emissao: emissaoStr,
+                        vencimento: vencimentoStr,
+                        valor: valorExt
+                    });
+                }
+            }
+            salvarBanco(); renderizarFilaPDF(); event.target.value = '';
+        }
+
+        const toBase64 = file => new Promise((resolve, reject) => {
+            const r = new FileReader(); r.readAsDataURL(file);
+            r.onload = () => resolve(r.result); r.onerror = e => reject(e);
+        });
+
+        async function extrairTextoDoPDF(file) {
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                const page = await pdfDoc.getPage(1);
+                const textContent = await page.getTextContent();
+                return textContent.items.map(i => i.str).join(' ');
+            } catch (e) { return ""; }
+        }
+
+        function renderizarFilaPDF() {
+            const tbody = document.getElementById('tabela-pdf-corpo');
+            const badge = document.getElementById('badge-pdf');
+            document.getElementById('contador-pdf').textContent = filaPDFs.length;
+            tbody.innerHTML = '';
+            
+            if(filaPDFs.length > 0) {
+                if(badge) { badge.textContent = filaPDFs.length; badge.classList.remove('hidden'); }
+            } else {
+                if(badge) badge.classList.add('hidden');
+                tbody.innerHTML = `<tr><td colspan="3" class="p-8 text-center text-gray-400">Nenhum PDF importado.</td></tr>`;
+                return;
+            }
+
+            filaPDFs.forEach((pdf) => {
+                const tr = document.createElement('tr');
+                tr.className = "border-b hover:bg-red-50";
+                tr.innerHTML = `
+                    <td class="p-3 font-medium text-gray-700 text-xs truncate max-w-[200px]"><i class="fa-solid fa-file-pdf text-red-400 mr-2"></i>${pdf.nome}</td>
+                    <td class="p-3 text-xs text-gray-800"><b>${pdf.cnpj}</b><br><span class="text-gray-400 text-[10px]">${pdf.chave || ''}</span></td>
+                    <td class="p-3 text-center space-x-2">
+                        <button type="button" onclick="abrirPDFLateral(${pdf.id})" class="bg-blue-100 hover:bg-blue-200 text-blue-700 px-3 py-1.5 rounded text-xs font-bold transition"><i class="fa-solid fa-eye mr-1"></i>Ver NF</button>
+                        <button type="button" onclick="enviarPDFParaLancamento(${pdf.id})" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded text-xs font-bold shadow-sm transition"><i class="fa-solid fa-share mr-1"></i>Lançar</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function limparFilaPDFs() {
+            if(confirm("Deseja realmente limpar toda a caixa de PDFs não lançados?")) {
+                filaPDFs.forEach(pdf => localforage.removeItem('pdf_file_' + pdf.id));
+                filaPDFs = []; salvarBanco(); renderizarFilaPDF();
+            }
+        }
+
+        function enviarPDFParaLancamento(idPdf) {
+            const pdf = filaPDFs.find(x => x.id === idPdf);
+            if(!pdf) return;
+            mudarAba('lancamentos');
+
+            const hoje = new Date().toISOString().split('T')[0];
+            
+            document.getElementById('qtd-parcelas').value = "1";
+            document.getElementById('qtd-parcelas').disabled = false;
+            
+            document.getElementById('dataEmissao').value = pdf.emissao || hoje;
+            if(pdf.valor) document.getElementById('valor').value = pdf.valor;
+            
+            renderParcelas();
+            document.getElementById('vencimento_1').value = pdf.vencimento || hoje; 
+            
+            document.getElementById('fornecedor').value = pdf.cnpj !== 'Não encontrado' ? `CNPJ: ${pdf.cnpj}` : '';
+            document.getElementById('descricao').value = `Ref: ${pdf.nome.replace('.pdf', '')}`;
+            document.getElementById('documento').value = pdf.chave;
+            
+            document.getElementById('pdf-base64').value = pdf.id; 
+
+            abrirPDFLateral(pdf.id);
+            filaPDFs = filaPDFs.filter(x => x.id !== idPdf);
+            salvarBanco(); renderizarFilaPDF();
+        }
+
+        async function abrirPDFLateral(idBase64_ou_ID) {
+            const base64 = await localforage.getItem('pdf_file_' + idBase64_ou_ID);
+            if(base64) {
+                document.getElementById('iframe-pdf-lateral').src = base64;
+                const painel = document.getElementById('painel-pdf-lateral');
+                painel.classList.remove('hidden');
+                painel.classList.add('flex');
+            }
+        }
+
+        function fecharPDFLateral() {
+            const painel = document.getElementById('painel-pdf-lateral');
+            painel.classList.remove('flex');
+            painel.classList.add('hidden');
+            document.getElementById('iframe-pdf-lateral').src = "";
+        }
+
+        // ==========================================
+        // TABELA PRINCIPAL E EXCLUSÃO EM MASSA
+        // ==========================================
+        const formatarMoeda = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+        const formatarData = (d) => { if(!d) return '-'; const p = d.split('-'); return `${p[2]}/${p[1]}/${p[0]}`; };
+
+        const atualizarResumo = (dados) => {
+            let tG = 0, tPe = 0, tPa = 0, tI = 0;
+            dados.forEach(i => {
+                tG += i.valor;
+                if (i.status === 'Pago') tPa += i.valor;
+                if (i.status === 'Pendente') tPe += i.valor;
+                if (i.categoria === 'Imposto' && i.status === 'Pendente') tI += i.valor;
+            });
+            document.getElementById('total-geral').textContent = formatarMoeda(tG);
+            document.getElementById('total-pendente').textContent = formatarMoeda(tPe);
+            document.getElementById('total-pago').textContent = formatarMoeda(tPa);
+            document.getElementById('total-impostos').textContent = formatarMoeda(tI);
+        };
+
+        const renderizarTabela = (dados = lancamentos) => {
+            const tbody = document.getElementById('tabela-corpo');
+            tbody.innerHTML = '';
+            
+            [...dados].sort((a, b) => new Date(a.dataVencimento) - new Date(b.dataVencimento)).forEach((item) => {
+                const tr = document.createElement('tr');
+                tr.className = "border-b hover:bg-indigo-50 transition";
+                let statusBadge = item.status === 'Pago' ? `<span class="px-2 py-1 rounded text-[10px] md:text-xs font-bold bg-green-100 text-green-700">PAGO</span>` : `<span class="px-2 py-1 rounded text-[10px] md:text-xs font-bold bg-red-100 text-red-700">A PAGAR</span>`;
+                let btnVerPDF = item.idPdfAnexado ? `<button type="button" onclick="abrirPDFLateral(${item.idPdfAnexado})" class="text-blue-500 hover:text-blue-800 ml-2" title="Ver NF"><i class="fa-solid fa-file-pdf"></i></button>` : ``;
+
+                tr.innerHTML = `
+                    <td class="p-3 text-center"><input type="checkbox" class="chk-lancamento w-4 h-4 text-indigo-600 rounded cursor-pointer" value="${item.id}"></td>
+                    <td class="p-3 font-semibold ${item.status === 'Pendente' ? 'text-red-600' : 'text-gray-700'}">${formatarData(item.dataVencimento)}</td>
+                    <td class="p-3 font-bold text-indigo-900 truncate max-w-[100px] md:max-w-none">${item.empresa}</td>
+                    <td class="p-3 text-gray-700 text-xs truncate max-w-[100px] md:max-w-none">${item.fornecedor}</td>
+                    <td class="p-3 text-gray-700"><span class="bg-gray-100 px-2 py-1 rounded text-[10px] md:text-xs font-mono">${item.descricao}</span></td>
+                    <td class="p-3 text-gray-500 text-[10px] md:text-xs">${item.banco}</td>
+                    <td class="p-3 text-right font-bold text-gray-800">${formatarMoeda(item.valor)}</td>
+                    <td class="p-3 text-center whitespace-nowrap">
+                        ${statusBadge} ${btnVerPDF}
+                        <button type="button" onclick="alternarStatus('${item.id}')" class="text-green-500 hover:text-green-700 ml-2" title="Marcar Pago"><i class="fa-solid fa-check-circle"></i></button>
+                        <button type="button" onclick="editarLancamento('${item.id}')" class="text-indigo-400 hover:text-indigo-600 ml-2" title="Editar"><i class="fa-solid fa-pen"></i></button>
+                        <button type="button" onclick="deletarLancamento('${item.id}')" class="text-red-400 hover:text-red-600 ml-2" title="Excluir"><i class="fa-solid fa-trash"></i></button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+            atualizarResumo(dados);
+        };
+
+        function marcarTodos(source) {
+            const checkboxes = document.querySelectorAll('.chk-lancamento');
+            checkboxes.forEach(cb => cb.checked = source.checked);
+        }
+
+        function excluirEmMassa() {
+            const checkboxes = document.querySelectorAll('.chk-lancamento:checked');
+            if(checkboxes.length === 0) {
+                alert("Selecione pelo menos um lançamento na caixinha à esquerda.");
+                return;
+            }
+            if(confirm(`Tem certeza que deseja EXCLUIR DEFINITIVAMENTE os ${checkboxes.length} itens selecionados?`)) {
+                checkboxes.forEach(cb => {
+                    const id = cb.value; 
+                    const item = lancamentos.find(l => String(l.id) === id);
+                    if(item && item.idPdfAnexado) localforage.removeItem('pdf_file_' + item.idPdfAnexado);
+                    lancamentos = lancamentos.filter(l => String(l.id) !== id);
+                });
+                document.getElementById('chk-all').checked = false;
+                salvarBanco();
+            }
+        }
+
+        function limparFormulario() {
+            document.getElementById('form-lancamento').reset();
+            document.getElementById('lancamento-id').value = '';
+            document.getElementById('pdf-base64').value = '';
+            document.getElementById('qtd-parcelas').value = "1";
+            document.getElementById('qtd-parcelas').disabled = false;
+            renderParcelas();
+            fecharPDFLateral();
+        }
+
+        document.getElementById('form-lancamento').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const idEdicao = document.getElementById('lancamento-id').value;
+            const qtdParcelas = parseInt(document.getElementById('qtd-parcelas').value) || 1;
+            
+            const baseData = {
+                dataEmissao: document.getElementById('dataEmissao').value,
+                empresa: document.getElementById('empresa').value,
+                fornecedor: document.getElementById('fornecedor').value,
+                categoria: document.getElementById('categoria').value,
+                banco: document.getElementById('banco').value,
+                documento: document.getElementById('documento').value,
+                status: document.getElementById('status').value,
+                idPdfAnexado: document.getElementById('pdf-base64').value 
+            };
+
+            let descOriginal = document.getElementById('descricao').value;
+            
+            if(idEdicao && idEdicao.startsWith('GROUP:')) {
+                const groupIdToEdit = idEdicao.split(':')[1];
+                lancamentos = lancamentos.filter(l => l.groupId !== groupIdToEdit);
+                for(let i = 1; i <= qtdParcelas; i++) {
+                    let descParcela = qtdParcelas > 1 ? `${descOriginal} (Parc ${i}/${qtdParcelas})` : descOriginal;
+                    lancamentos.push({ 
+                        id: Date.now().toString() + Math.random().toString().substr(2, 6),
+                        groupId: groupIdToEdit,
+                        ...baseData,
+                        descricao: descParcela,
+                        dataVencimento: document.getElementById(`vencimento_${i}`).value,
+                        valor: parseFloat(document.getElementById(`valor_${i}`).value)
+                    }); 
+                }
+            } 
+            else if(idEdicao && !idEdicao.startsWith('GROUP:')) {
+                const idx = lancamentos.findIndex(l => String(l.id) === String(idEdicao));
+                if(idx > -1) {
+                    lancamentos[idx] = { 
+                        ...lancamentos[idx], 
+                        ...baseData,
+                        descricao: descOriginal, 
+                        dataVencimento: document.getElementById('vencimento_1').value,
+                        valor: parseFloat(document.getElementById('valor').value) 
+                    };
+                }
+            } 
+            else {
+                const novoGroupId = Date.now().toString() + Math.random().toString().substr(2, 5);
+                for(let i = 1; i <= qtdParcelas; i++) {
+                    let descParcela = qtdParcelas > 1 ? `${descOriginal} (Parc ${i}/${qtdParcelas})` : descOriginal;
+                    let valParcela = qtdParcelas > 1 ? parseFloat(document.getElementById(`valor_${i}`).value) : parseFloat(document.getElementById('valor').value);
+                    
+                    lancamentos.push({ 
+                        id: Date.now().toString() + Math.random().toString().substr(2, 6), 
+                        groupId: novoGroupId,
+                        ...baseData,
+                        descricao: descParcela,
+                        dataVencimento: document.getElementById(`vencimento_${i}`).value,
+                        valor: valParcela
+                    }); 
+                }
+            }
+            limparFormulario(); salvarBanco();
+        });
+
+        window.editarLancamento = (id) => {
+            const item = lancamentos.find(l => String(l.id) === String(id));
+            if(!item) return;
+
+            let itemsDoGrupo = [];
+            if(item.groupId) {
+                itemsDoGrupo = lancamentos.filter(l => l.groupId === item.groupId);
+                itemsDoGrupo.sort((a,b) => new Date(a.dataVencimento) - new Date(b.dataVencimento));
+            } else {
+                itemsDoGrupo = [item];
+            }
+
+            let editarGrupo = false;
+            if(itemsDoGrupo.length > 1) {
+                editarGrupo = confirm(`Este título faz parte de um parcelamento de ${itemsDoGrupo.length}x.\nDeseja editar TODAS AS PARCELAS juntas?\n\n( OK = Editar Todas  |  Cancelar = Editar apenas esta parcela )`);
+            }
+
+            if(editarGrupo) {
+                document.getElementById('lancamento-id').value = 'GROUP:' + item.groupId;
+                document.getElementById('pdf-base64').value = item.idPdfAnexado || '';
+                document.getElementById('empresa').value = item.empresa;
+                document.getElementById('dataEmissao').value = item.dataEmissao;
+                document.getElementById('fornecedor').value = item.fornecedor;
+                let descBase = item.descricao.replace(/\s*\(Parc \d+\/\d+\)/, '');
+                document.getElementById('descricao').value = descBase;
+                document.getElementById('categoria').value = item.categoria;
+                document.getElementById('banco').value = item.banco;
+                document.getElementById('documento').value = item.documento;
+                document.getElementById('status').value = item.status;
+                
+                let somaTotal = itemsDoGrupo.reduce((soma, linha) => soma + linha.valor, 0);
+                document.getElementById('valor').value = somaTotal.toFixed(2);
+                
+                document.getElementById('qtd-parcelas').disabled = false;
+                renderParcelas(itemsDoGrupo);
+            } else {
+                document.getElementById('lancamento-id').value = item.id;
+                document.getElementById('pdf-base64').value = item.idPdfAnexado || '';
+                document.getElementById('empresa').value = item.empresa;
+                document.getElementById('dataEmissao').value = item.dataEmissao;
+                document.getElementById('fornecedor').value = item.fornecedor;
+                document.getElementById('descricao').value = item.descricao;
+                document.getElementById('categoria').value = item.categoria;
+                document.getElementById('banco').value = item.banco;
+                document.getElementById('documento').value = item.documento;
+                document.getElementById('status').value = item.status;
+                document.getElementById('valor').value = item.valor;
+                document.getElementById('qtd-parcelas').value = "1";
+                document.getElementById('qtd-parcelas').disabled = true; 
+                renderParcelas([item]);
+            }
+            document.getElementById('form-lancamento').scrollIntoView({ behavior: 'smooth' });
+            if(item.idPdfAnexado) abrirPDFLateral(item.idPdfAnexado);
+        };
+
+        window.deletarLancamento = (id) => { 
+            if(confirm('Excluir este lançamento específico?')) { 
+                const item = lancamentos.find(l => String(l.id) === String(id));
+                if(item.idPdfAnexado) localforage.removeItem('pdf_file_' + item.idPdfAnexado);
+                lancamentos = lancamentos.filter(l => String(l.id) !== String(id)); 
+                salvarBanco(); 
+            } 
+        };
+
+        window.alternarStatus = (id) => { const i = lancamentos.findIndex(l => String(l.id) === String(id)); lancamentos[i].status = lancamentos[i].status === 'Pendente' ? 'Pago' : 'Pendente'; salvarBanco(); };
+        
+        document.getElementById('input-busca').addEventListener('keyup', (e) => {
+            const t = e.target.value.toLowerCase();
+            renderizarTabela(lancamentos.filter(i => i.descricao.toLowerCase().includes(t) || i.fornecedor.toLowerCase().includes(t) || i.empresa.toLowerCase().includes(t)));
+        });
+
+        // ==========================================
+        // EXPORTAÇÕES AGRUPADAS POR EMPRESA (DESIGN TOP)
+        // ==========================================
+        const agruparPorEmpresa = (dados) => {
+            return dados.reduce((acc, item) => {
+                const emp = item.empresa || 'Empresa Não Informada';
+                if (!acc[emp]) acc[emp] = [];
+                acc[emp].push(item);
+                return acc;
+            }, {});
+        };
+
+        window.exportarExcel = () => {
+            const wb = XLSX.utils.book_new();
+            const grupos = agruparPorEmpresa(lancamentos);
+
+            for (const [empresa, itens] of Object.entries(grupos)) {
+                // Ordenar por data de vencimento dentro da aba
+                itens.sort((a, b) => new Date(a.dataVencimento) - new Date(b.dataVencimento));
+
+                const dadosPlanilha = itens.map(i => ({
+                    'Emissão': formatarData(i.dataEmissao),
+                    'Vencimento': formatarData(i.dataVencimento),
+                    'Fornecedor / CNPJ': i.fornecedor,
+                    'Nº NF / Ref / Parcela': i.descricao,
+                    'Banco (Pgto)': i.banco,
+                    'Valor (R$)': i.valor,
+                    'Status': i.status
+                }));
+
+                const ws = XLSX.utils.json_to_sheet(dadosPlanilha);
+                
+                // Ajustando a largura visual das colunas no Excel
+                ws['!cols'] = [
+                    { wch: 12 }, { wch: 12 }, { wch: 35 }, { wch: 35 }, { wch: 15 }, { wch: 15 }, { wch: 12 }
+                ];
+
+                // Excel permite no máximo 31 caracteres no nome da aba
+                let nomeAba = empresa.substring(0, 31).replace(/[\\\/\?\*\[\]]/g, '');
+                XLSX.utils.book_append_sheet(wb, ws, nomeAba);
+            }
+
+            XLSX.writeFile(wb, "Contas_a_Pagar_Separado.xlsx");
+        };
+
+        window.exportarPDF = () => {
+            const doc = new window.jspdf.jsPDF('landscape');
+            const grupos = agruparPorEmpresa(lancamentos);
+
+            // Título Geral do Documento
+            doc.setFontSize(22);
+            doc.setTextColor(79, 70, 229); // Indigo 600
+            doc.text("Relatório Geral de Contas a Pagar", 14, 20);
+            
+            doc.setFontSize(10);
+            doc.setTextColor(100, 100, 100);
+            doc.text(`Gerado em: ${new Date().toLocaleDateString('pt-BR')}`, 14, 27);
+
+            let startY = 35;
+
+            for (const [empresa, itens] of Object.entries(grupos)) {
+                
+                // Quebra de página se a nova empresa for ficar cortada no final da folha
+                if (startY > 160) {
+                    doc.addPage();
+                    startY = 20;
+                }
+
+                // Bloco Bonitão Escuro com o Nome da Empresa
+                doc.setFillColor(30, 41, 59); // Slate 800
+                doc.rect(14, startY, 269, 10, 'F');
+                doc.setFontSize(12);
+                doc.setTextColor(255, 255, 255);
+                doc.text(`EMPRESA: ${empresa}`, 18, startY + 7);
+
+                startY += 13;
+
+                // Ordenar por vencimento
+                itens.sort((a, b) => new Date(a.dataVencimento) - new Date(b.dataVencimento));
+
+                const colunas = [["Emissão", "Vencimento", "Fornecedor", "NF / Ref (Parcela)", "Banco", "Valor (R$)", "Status"]];
+                const linhas = itens.map(i => [
+                    formatarData(i.dataEmissao),
+                    formatarData(i.dataVencimento),
+                    i.fornecedor,
+                    i.descricao,
+                    i.banco,
+                    formatarMoeda(i.valor),
+                    i.status
+                ]);
+
+                // AutoTable do PDF (Com Design Zebra e Cabeçalho Indigo)
+                doc.autoTable({
+                    head: colunas,
+                    body: linhas,
+                    startY: startY,
+                    theme: 'grid',
+                    headStyles: { fillColor: [79, 70, 229], textColor: 255, fontStyle: 'bold' },
+                    alternateRowStyles: { fillColor: [248, 250, 252] }, // Slate 50
+                    columnStyles: {
+                        5: { halign: 'right', fontStyle: 'bold' }, // Dinheiro alinhado à direita
+                        6: { halign: 'center' }
+                    },
+                    margin: { left: 14, right: 14 }
+                });
+
+                // Atualiza a posição Y depois que a tabela desenhar
+                startY = doc.lastAutoTable.finalY + 8;
+
+                // Calcula os Resumos Daquela Empresa Específica
+                let totalEmpresa = itens.reduce((soma, i) => soma + i.valor, 0);
+                let totalPendente = itens.filter(i => i.status === 'Pendente').reduce((soma, i) => soma + i.valor, 0);
+
+                // Mostra os totais abaixo da tabela da empresa
+                if (startY > 185) { doc.addPage(); startY = 20; } // Evita que o total vaze a página
+                
+                doc.setFontSize(10);
+                doc.setTextColor(50, 50, 50);
+                doc.text(`Total Lançado (${empresa}): ${formatarMoeda(totalEmpresa)}`, 14, startY);
+                
+                doc.setFontSize(10);
+                doc.setTextColor(220, 38, 38); // Vermelho
+                doc.text(`Total Pendente (A Pagar): ${formatarMoeda(totalPendente)}`, 80, startY);
+
+                // Dá um espaço extra antes de começar a próxima empresa do laço
+                startY += 20; 
+            }
+
+            doc.save('Relatorio_Contas_Por_Empresa.pdf');
+        };
+    </script>
+</body>
+</html>
